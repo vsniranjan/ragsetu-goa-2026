@@ -140,7 +140,7 @@ export async function createVoiceSession(
         }
         committed = true;
         if (!provider) throw new AppError("STT_UNAVAILABLE", "The speech session was not started.", { stage: "stt", status: 400 });
-        provider.send(JSON.stringify({ flush_signal: true }));
+        provider.send(JSON.stringify({ type: "flush" }));
         flushTimeout = setTimeout(
           () => fail(new AppError("STT_UNAVAILABLE", "Speech transcription timed out after the audio flush.", { stage: "stt", retryable: true, status: 503 })),
           FLUSH_TIMEOUT_MS,
