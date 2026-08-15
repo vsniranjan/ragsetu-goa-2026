@@ -92,23 +92,11 @@ export async function translateToEnglish(
         messages: [
           {
             role: "system",
-            content: `Translate the ${languageName} question into concise English for document retrieval. Preserve named entities, titles, brands, technical terms, and the question intent. Return no answer.`,
+            content: `Translate the ${languageName} question into concise English for document retrieval. Preserve named entities, titles, brands, technical terms, and the question intent. Return JSON only with exactly one string key named englishQuery.`,
           },
           { role: "user", content: text },
         ],
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "retrieval_translation",
-            strict: true,
-            schema: {
-              type: "object",
-              properties: { englishQuery: { type: "string" } },
-              required: ["englishQuery"],
-              additionalProperties: false,
-            },
-          },
-        },
+        response_format: { type: "json_object" },
       },
       2_000,
     );
