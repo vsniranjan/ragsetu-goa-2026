@@ -30,6 +30,18 @@ function encodeBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
+export async function toAudioArrayBuffer(data: unknown): Promise<ArrayBuffer> {
+  if (data instanceof ArrayBuffer) return data;
+  if (ArrayBuffer.isView(data)) {
+    const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    return copy.buffer;
+  }
+  if (data instanceof Blob) return data.arrayBuffer();
+  throw new AppError("BAD_INPUT", "Unsupported audio frame.", { stage: "stt", status: 400 });
+}
+
 function jsonSend(socket: WebSocket, value: unknown): void {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(value));
 }
@@ -139,13 +151,13 @@ export async function createVoiceSession(
         return;
       }
 
-      if (!(event.data instanceof ArrayBuffer)) throw new AppError("BAD_INPUT", "Unsupported audio frame.", { stage: "stt", status: 400 });
       if (!provider || provider.readyState !== WebSocket.OPEN) throw new AppError("STT_UNAVAILABLE", "The speech provider is not ready.", { stage: "stt", status: 503 });
-      audioBytes += event.data.byteLength;
+      const audioFrame = await toAudioArrayBuffer(event.data);
+      audioBytes += audioFrame.byteLength;
       if (audioBytes > MAX_AUDIO_BYTES) throw new AppError("AUDIO_TOO_LONG", "Recording exceeded the 12 second limit.", { stage: "stt", status: 413 });
       provider.send(
         JSON.stringify({
-          audio: { data: encodeBase64(event.data), sample_rate: "16000", encoding: "audio/wav" },
+          audio: { data: encodeBase64(audioFrame), sample_rate: "16000", encoding: "audio/wav" },
         }),
       );
     })().catch(fail);

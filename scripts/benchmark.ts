@@ -163,6 +163,7 @@ async function runVoiceFixture(fixture: Fixture): Promise<Measurement> {
         });
       } else if (event.type === "pipeline.error") {
         const finalAt = performance.now();
+        console.warn(`Pipeline error ${event.error.code}: ${event.error.message}`);
         finish({
           queryId: fixture.candidate.queryId,
           language: fixture.language,
@@ -234,13 +235,20 @@ for (const [index, fixture] of fixtures.entries()) {
 }
 
 console.log("Running three excluded warm-ups...");
-for (const language of languages) await runVoiceFixture(fixtures.find((fixture) => fixture.language === language)!);
+for (const language of languages) {
+  const warmup = await runVoiceFixture(fixtures.find((fixture) => fixture.language === language)!);
+  if (!warmup.success) {
+    throw new Error(`Warm-up failed for ${language}: ${warmup.code ?? "UNKNOWN_FAILURE"}.`);
+  }
+}
 
 const measurements: Measurement[] = [];
 for (const [index, fixture] of fixtures.entries()) {
   console.log(`Measuring ${index + 1}/${fixtures.length}: ${fixture.candidate.queryId}/${fixture.language}`);
   try {
-    measurements.push(await runVoiceFixture(fixture));
+    const measurement = await runVoiceFixture(fixture);
+    measurements.push(measurement);
+    if (!measurement.success) console.warn(`Measurement failed: ${measurement.queryId}/${measurement.language}: ${measurement.code ?? "UNKNOWN_FAILURE"}`);
   } catch (error) {
     measurements.push({
       queryId: fixture.candidate.queryId,
