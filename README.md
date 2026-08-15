@@ -6,8 +6,8 @@ Users speak or type a question. Sarvam transcribes speech, Groq normalizes Hindi
 
 ## What is implemented
 
-- Streaming 16 kHz browser audio over a private WebSocket.
-- Sarvam Saaras v3 native speech recognition for English, Hindi, and Malayalam.
+- Streaming 16 kHz browser audio over a private WebSocket, capped at 12 seconds.
+- Retryable Sarvam Saaras v3 REST transcription for English, Hindi, and Malayalam after audio commit.
 - Adaptive passage, sentence-window, and token-overflow chunking.
 - Qdrant MiniLM dense retrieval plus BM25 with Reciprocal Rank Fusion.
 - A typed orchestration harness with validation, deadlines, retries, cancellation, and stage telemetry.
@@ -16,14 +16,14 @@ Users speak or type a question. Sarvam transcribes speech, Groq normalizes Hindi
 - A responsive evidence console with real source rows and request timings.
 - A 45-query real-audio benchmark harness with P50, P70, P100, Recall@5, and MRR@10.
 
-No benchmark values are included until the live harness has actually run.
+The tracked live run completed 40 of 45 voice cases. Commit-to-final latency was **1,832 ms P50 / 1,923 ms P70 / 2,725 ms P100**; retrieval achieved **0.733 Recall@5 / 0.393 MRR@10**. Five provider-format failures remain in the sample artifact and are not hidden.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  A[Browser microphone] -->|PCM16 WebSocket| B[Cloudflare Worker]
-  B --> C[Sarvam Saaras v3]
+  A[Browser microphone] -->|PCM16 WebSocket| B[Cloudflare Worker audio buffer]
+  B -->|PCM after commit| C[Sarvam Saaras v3 REST]
   C --> D[Groq English retrieval normalization]
   D --> E[Safety tool]
   D --> F[Qdrant dense + BM25]
@@ -42,7 +42,7 @@ Gold answers, queries, and `is_selected` relevance labels are excluded from Qdra
 
 Create free accounts and keys for:
 
-- [Sarvam](https://dashboard.sarvam.ai/) for speech and translation.
+- [Sarvam](https://dashboard.sarvam.ai/) for speech transcription.
 - [Groq](https://console.groq.com/) for safety and grounded generation.
 - [Qdrant Cloud](https://cloud.qdrant.io/) for the vector collection. Enable Cloud Inference and confirm that MiniLM is marked free.
 - [Cloudflare](https://dash.cloudflare.com/) for the Worker deployment.
@@ -110,7 +110,7 @@ Then run:
 npm run benchmark
 ```
 
-The harness synthesizes and caches 45 WAV fixtures outside Git, streams them at real-time speed through the deployed voice endpoint, excludes three declared warm-ups, and writes:
+The harness synthesizes and caches 45 WAV fixtures outside Git, streams them at real-time speed through the deployed voice endpoint, excludes three declared warm-ups, and paces cases outside the measured interval to respect free-provider token windows. It writes:
 
 - `benchmarks/latest.json`
 - `benchmarks/report.md`
@@ -121,7 +121,7 @@ See [the benchmark methodology](benchmarks/README.md) for percentile and retriev
 
 ## Latency statement
 
-A zero-cost, remote speech-to-final-answer pipeline cannot honestly guarantee completion below 200 ms. RAGSetu overlaps work where it is safe, limits context and output, and exposes each provider stage. The benchmark reports the complete latency distribution even when the target is missed. It does not cache benchmark answers, index gold answers, or remove slow successful samples.
+A zero-cost, remote speech-to-final-answer pipeline cannot honestly guarantee completion below 200 ms. The measured commit-to-final P50 is 1,832 ms, and retrieval alone is 651 ms P50. RAGSetu overlaps safety with retrieval, limits generation to retrieved chunks, and exposes each provider stage. The benchmark reports the complete latency distribution even when the target is missed. It does not cache benchmark answers, index gold answers, or remove slow successful samples.
 
 ## Guardrails and failure behavior
 

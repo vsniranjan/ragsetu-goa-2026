@@ -1,0 +1,144 @@
+{
+  "generatedAt": "2026-08-15T07:55:16.958Z",
+  "gitSha": "ea532a6b9cd9219390fd3fdd1c5b3d50d38643e1",
+  "corpusVersion": "msmarco-xi-validation-hash15k-v1",
+  "sampleCount": 45,
+  "successfulCount": 40,
+  "failedCount": 5,
+  "warmupsExcluded": 3,
+  "environment": {
+    "baseUrl": "https://ragsetu-goa-2026.ragsetu-goa-2026.workers.dev",
+    "region": "Client Asia/Kolkata; Cloudflare edge auto; Qdrant AWS ca-central-1",
+    "providers": {
+      "stt": "Sarvam Saaras v3",
+      "retrieval": "Qdrant MiniLM + BM25 RRF",
+      "generation": "Groq GPT-OSS 20B"
+    }
+  },
+  "metrics": {
+    "recordingStartToFinal": {
+      "p50": 3861.493205000006,
+      "p70": 4342.700765000016,
+      "p100": 5432.966503000003
+    },
+    "commitToFinal": {
+      "p50": 1832.3694879999966,
+      "p70": 1922.7708649999986,
+      "p100": 2725.003979000001
+    },
+    "transcriptToFinal": {
+      "p50": 1188.5379370000446,
+      "p70": 1259.4001639999915,
+      "p100": 1595.8861390000093
+    },
+    "retrieval": {
+      "p50": 651,
+      "p70": 728,
+      "p100": 887
+    },
+    "safety": {
+      "p50": 146,
+      "p70": 176,
+      "p100": 549
+    },
+    "generation": {
+      "p50": 516,
+      "p70": 548,
+      "p100": 956
+    },
+    "ground": {
+      "p50": 0,
+      "p70": 0,
+      "p100": 0
+    }
+  },
+  "byLanguage": {
+    "en-IN": {
+      "recordingStartToFinal": {
+        "p50": 3542.2443649999914,
+        "p70": 3689.256878999993,
+        "p100": 4196.331080000004
+      },
+      "commitToFinal": {
+        "p50": 1496.316066999978,
+        "p70": 1705.777711999981,
+        "p100": 2034.0769279999658
+      },
+      "transcriptToFinal": {
+        "p50": 1197.8772240000544,
+        "p70": 1302.6699130000197,
+        "p100": 1492.2121219999972
+      }
+    },
+    "hi-IN": {
+      "recordingStartToFinal": {
+        "p50": 4221.127894000005,
+        "p70": 5255.733219999995,
+        "p100": 5432.966503000003
+      },
+      "commitToFinal": {
+        "p50": 1870.4126919999835,
+        "p70": 2112.832863000047,
+        "p100": 2725.003979000001
+      },
+      "transcriptToFinal": {
+        "p50": 1133.189413999964,
+        "p70": 1263.0215010000102,
+        "p100": 1389.9758500000462
+      }
+    },
+    "ml-IN": {
+      "recordingStartToFinal": {
+        "p50": 4342.700765000016,
+        "p70": 4724.814323000028,
+        "p100": 5298.632923999976
+      },
+      "commitToFinal": {
+        "p50": 1886.242498000036,
+        "p70": 2153.702648999999,
+        "p100": 2283.8619419999886
+      },
+      "transcriptToFinal": {
+        "p50": 1173.0768030000036,
+        "p70": 1236.5798160000122,
+        "p100": 1595.8861390000093
+      }
+    }
+  },
+  "retrieval": {
+    "recallAt5": 0.7333333333333333,
+    "mrrAt10": 0.3928571428571429
+  },
+  "failures": [
+    {
+      "queryId": "63873",
+      "language": "ml-IN",
+      "code": "TRANSLATION_UNAVAILABLE",
+      "terminalMs": 3157.175163000007
+    },
+    {
+      "queryId": "1086088",
+      "language": "hi-IN",
+      "code": "GENERATION_UNAVAILABLE",
+      "terminalMs": 4360.976890999998
+    },
+    {
+      "queryId": "1033535",
+      "language": "ml-IN",
+      "code": "TRANSLATION_UNAVAILABLE",
+      "terminalMs": 3007.4493190000067
+    },
+    {
+      "queryId": "71088",
+      "language": "hi-IN",
+      "code": "GENERATION_UNAVAILABLE",
+      "terminalMs": 5044.298968999996
+    },
+    {
+      "queryId": "997099",
+      "language": "hi-IN",
+      "code": "GENERATION_UNAVAILABLE",
+      "terminalMs": 4318.531804999977
+    }
+  ]
+}
