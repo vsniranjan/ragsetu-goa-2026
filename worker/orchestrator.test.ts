@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Citation } from "../shared/contracts";
-import type { Env } from "./env";
+import type { PipelineEnv } from "./env";
 import { runPipeline, type PipelineTools } from "./orchestrator";
 
 const citation: Citation = {
@@ -18,11 +18,14 @@ const citation: Citation = {
 };
 
 const env = {
-  CORPUS_VERSION: "test-corpus",
-  QDRANT_COLLECTION_ALIAS: "test",
-  VOICE_DAILY_LIMIT: "50",
-  RETRIEVAL_MIN_SCORE: "0.2",
-} as Env;
+  SARVAM_API_KEY: "test-sarvam",
+  GROQ_API_KEY: "test-groq",
+  QDRANT_URL: "https://test.qdrant.invalid",
+  QDRANT_API_KEY: "test-qdrant",
+  CORPUS_VERSION: "msmarco-xi-validation-hash15k-v1",
+  QDRANT_COLLECTION_ALIAS: "msmarco_xi_current",
+  RETRIEVAL_MIN_SCORE: "0.5",
+} satisfies PipelineEnv;
 
 function tools(overrides: Partial<PipelineTools> = {}): Partial<PipelineTools> {
   return {
@@ -57,6 +60,21 @@ describe("runPipeline", () => {
     expect(answer.citations).toHaveLength(1);
     expect(events).toContain("evidence.ready");
     expect(events.at(-1)).toBe("answer.final");
+  });
+
+  it("keeps voice stages and total latency on the recording-start clock", async () => {
+    const startedAt = performance.now() - 25;
+    const answer = await runPipeline(
+      { query: "Where is Goa?", language: "en-IN" },
+      env,
+      {
+        startedAt,
+        initialTimings: [{ stage: "stt", startedAtMs: 0, durationMs: 25, status: "completed" }],
+        tools: tools(),
+      },
+    );
+    expect(answer.totalMs).toBeGreaterThanOrEqual(25);
+    expect(answer.timings.find((timing) => timing.stage === "safety")?.startedAtMs).toBeGreaterThanOrEqual(25);
   });
 
   it("fails closed when the safety gate refuses", async () => {

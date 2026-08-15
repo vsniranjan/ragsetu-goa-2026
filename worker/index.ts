@@ -11,6 +11,56 @@ import { createVoiceSession } from "./voice";
 export { QuotaDurableObject };
 
 const app = new Hono<{ Bindings: Env }>();
+const MAX_TYPED_BODY_BYTES = 4_096;
+
+async function readBoundedJson(request: Request): Promise<unknown> {
+  const declaredLength = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_TYPED_BODY_BYTES) {
+    throw new AppError("BAD_INPUT", "The request body is too large.", { status: 413 });
+  }
+  if (!request.body) throw new AppError("BAD_INPUT", "A JSON request body is required.", { status: 400 });
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    totalBytes += value.byteLength;
+    if (totalBytes > MAX_TYPED_BODY_BYTES) {
+      await reader.cancel("body limit exceeded");
+      throw new AppError("BAD_INPUT", "The request body is too large.", { status: 413 });
+    }
+    chunks.push(value);
+  }
+
+  const body = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    throw new AppError("BAD_INPUT", "The request body is not valid JSON.", { status: 400 });
+  }
+}
+
+async function hasBenchmarkAccess(authorization: string | undefined, expected: string): Promise<boolean> {
+  const prefix = "Bearer ";
+  const provided = authorization?.startsWith(prefix) ? authorization.slice(prefix.length) : "";
+  const encoder = new TextEncoder();
+  const [providedHash, expectedHash] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(provided)),
+    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
+  ]);
+  // The runtime API is present in the current Workers types, but TypeScript's WebWorker lib omits it.
+  const subtle = crypto.subtle as SubtleCrypto & {
+    timingSafeEqual(left: ArrayBuffer, right: ArrayBuffer): boolean;
+  };
+  return subtle.timingSafeEqual(providedHash, expectedHash);
+}
 
 app.use(
   "*",
@@ -48,7 +98,8 @@ app.get("/api/benchmarks/latest", async (context) => {
       return context.json({ status: "not-measured", message: "No verified benchmark artifact has been published yet." }, 404);
     }
     return response;
-  } catch {
+  } catch (error) {
+    console.warn(JSON.stringify({ event: "benchmark.asset_unavailable", error: error instanceof Error ? error.message : String(error) }));
     return context.json({ status: "not-measured", message: "No verified benchmark artifact has been published yet." }, 404);
   }
 });
@@ -57,7 +108,7 @@ app.post("/api/query", async (context) => {
   const ip = context.req.header("CF-Connecting-IP") ?? "local";
   const rate = await context.env.QUERY_RATE_LIMITER.limit({ key: ip });
   if (!rate.success) throw new AppError("RATE_LIMITED", "Too many questions. Please wait a minute and try again.", { status: 429 });
-  const input = queryInputSchema.parse(await context.req.json());
+  const input = queryInputSchema.parse(await readBoundedJson(context.req.raw));
   return context.json(await runPipeline(input, context.env));
 });
 
@@ -65,9 +116,10 @@ app.get("/api/voice", async (context) => {
   if (context.req.header("Upgrade")?.toLowerCase() !== "websocket") {
     throw new AppError("BAD_INPUT", "This endpoint requires a WebSocket upgrade.", { status: 426 });
   }
-  const benchmarkAuthorized =
-    Boolean(context.env.BENCHMARK_TOKEN) &&
-    context.req.header("Authorization") === `Bearer ${context.env.BENCHMARK_TOKEN}`;
+  const benchmarkAuthorized = await hasBenchmarkAccess(
+    context.req.header("Authorization"),
+    context.env.BENCHMARK_TOKEN,
+  );
   const ip = context.req.header("CF-Connecting-IP") ?? "local";
   if (!benchmarkAuthorized) {
     const rate = await context.env.VOICE_RATE_LIMITER.limit({ key: ip });
@@ -76,15 +128,10 @@ app.get("/api/voice", async (context) => {
 
   if (!benchmarkAuthorized) {
     const quota = context.env.QUOTA.getByName("public-voice");
-    const quotaResponse = await quota.fetch("https://quota.internal/consume", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        day: new Date().toISOString().slice(0, 10),
-        limit: Number.parseInt(context.env.VOICE_DAILY_LIMIT, 10),
-      }),
-    });
-    const quotaResult = z.object({ allowed: z.boolean() }).passthrough().parse(await quotaResponse.json());
+    const quotaResult = await quota.consume(
+      new Date().toISOString().slice(0, 10),
+      Number.parseInt(context.env.VOICE_DAILY_LIMIT, 10),
+    );
     if (!quotaResult.allowed) throw new AppError("DAILY_QUOTA", "The public voice allowance has been used for today. Typed questions remain available.", { status: 429 });
   }
   return createVoiceSession(context.req.raw, context.env);

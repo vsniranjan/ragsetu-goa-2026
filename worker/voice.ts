@@ -20,6 +20,8 @@ const sarvamMessageSchema = z
   .passthrough();
 
 const MAX_AUDIO_BYTES = 12 * 16_000 * 2;
+const FLUSH_FALLBACK_MS = 750;
+const FLUSH_TIMEOUT_MS = 5_000;
 
 function encodeBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -48,10 +50,20 @@ export async function createVoiceSession(
   let committed = false;
   let latestTranscript = "";
   let pipelineStarted = false;
+  let flushFallback: ReturnType<typeof setTimeout> | undefined;
+  let flushTimeout: ReturnType<typeof setTimeout> | undefined;
+
+  const clearFlushTimers = () => {
+    if (flushFallback) clearTimeout(flushFallback);
+    if (flushTimeout) clearTimeout(flushTimeout);
+    flushFallback = undefined;
+    flushTimeout = undefined;
+  };
 
   const send = (event: PipelineEventPayload) =>
     jsonSend(server, { ...event, requestId, atMs: performance.now() - sessionStarted });
   const fail = (error: unknown) => {
+    clearFlushTimers();
     send({ type: "pipeline.error", error: toPipelineError(error, requestId) });
     server.close(1011, "pipeline error");
     provider?.close(1011, "pipeline error");
@@ -60,6 +72,7 @@ export async function createVoiceSession(
   const beginPipeline = async (transcript: string) => {
     if (pipelineStarted) return;
     pipelineStarted = true;
+    clearFlushTimers();
     const normalized = assertNormalizedVoiceQuery(transcript);
     send({ type: "transcript.final", transcript: normalized, normalizedQuery: normalized });
     await runPipeline(
@@ -67,6 +80,7 @@ export async function createVoiceSession(
       env,
       {
         requestId,
+        startedAt: sessionStarted,
         normalizedQuery: normalized,
         emit: (event) => jsonSend(server, event),
         initialTimings: [
@@ -115,7 +129,13 @@ export async function createVoiceSession(
         committed = true;
         if (!provider) throw new AppError("STT_UNAVAILABLE", "The speech session was not started.", { stage: "stt", status: 400 });
         provider.send(JSON.stringify({ flush_signal: true }));
-        if (latestTranscript) await beginPipeline(latestTranscript);
+        flushTimeout = setTimeout(
+          () => fail(new AppError("STT_UNAVAILABLE", "Speech transcription timed out after the audio flush.", { stage: "stt", retryable: true, status: 503 })),
+          FLUSH_TIMEOUT_MS,
+        );
+        if (latestTranscript) {
+          flushFallback = setTimeout(() => void beginPipeline(latestTranscript).catch(fail), FLUSH_FALLBACK_MS);
+        }
         return;
       }
 
@@ -131,6 +151,9 @@ export async function createVoiceSession(
     })().catch(fail);
   });
 
-  server.addEventListener("close", () => provider?.close(1000, "client closed"));
+  server.addEventListener("close", () => {
+    clearFlushTimers();
+    provider?.close(1000, "client closed");
+  });
   return new Response(null, { status: 101, webSocket: client });
 }

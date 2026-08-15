@@ -7,7 +7,7 @@ Users speak or type a question. Sarvam converts it to an English retrieval query
 ## What is implemented
 
 - Streaming 16 kHz browser audio over a private WebSocket.
-- Sarvam Saaras v4 speech recognition for English and speech translation for Hindi and Malayalam.
+- Sarvam Saaras v3 speech recognition for English and speech translation for Hindi and Malayalam.
 - Adaptive passage, sentence-window, and token-overflow chunking.
 - Qdrant MiniLM dense retrieval plus BM25 with Reciprocal Rank Fusion.
 - A typed orchestration harness with validation, deadlines, retries, cancellation, and stage telemetry.
@@ -23,7 +23,7 @@ No benchmark values are included until the live harness has actually run.
 ```mermaid
 flowchart LR
   A[Browser microphone] -->|PCM16 WebSocket| B[Cloudflare Worker]
-  B --> C[Sarvam Saaras v4]
+  B --> C[Sarvam Saaras v3]
   C --> D[English retrieval query]
   D --> E[Safety tool]
   D --> F[Qdrant dense + BM25]
@@ -34,7 +34,7 @@ flowchart LR
   I --> J[Localized answer + evidence]
 ```
 
-Corpus chunking and indexing are offline. The request path never attempts to split the 55.6 GB source dataset. Only the aligned Hindi and Malayalam validation Parquet files are downloaded. Their common English passages are indexed, while the translated passages remain attached for localized evidence.
+Corpus chunking and indexing are offline. The request path never attempts to split the 55.6 GB source dataset. Only the aligned Hindi and Malayalam validation Parquet files are downloaded. A deterministic hash-ordered 15,000-row slice is indexed to stay inside Qdrant's free cluster; its common English passages are indexed, while the translated passages remain attached for localized evidence. The slice contains every deterministic benchmark query and can be reproduced with `CORPUS_ROW_LIMIT=15000` and `CORPUS_VERSION=msmarco-xi-validation-hash15k-v1`. The measured plan contains 149,746 parent passages and 149,792 points: 149,723 intact-passage chunks, 67 semantic sentence windows, and 2 overlapping token-overflow chunks.
 
 Gold answers, queries, and `is_selected` relevance labels are excluded from Qdrant. They are read only by the offline evaluation harness.
 
@@ -58,7 +58,7 @@ npm install
 cp .env.example .dev.vars
 ```
 
-Populate `.dev.vars` with the four provider credentials. This file is ignored by Git.
+Populate `.dev.vars` with the provider credentials and benchmark token. This file is ignored by Git.
 
 Download, inspect, and index the bounded corpus:
 
@@ -68,7 +68,7 @@ npm run corpus:inspect
 npm run corpus:index
 ```
 
-The download is approximately 956 MB. Raw Parquet, checkpoints, generated audio, and vector artifacts are excluded from the repository.
+The download is approximately 956 MB. The indexer plans the complete slice before creating or updating a collection and aborts if adaptive chunking would exceed the explicit 180,000-point free-tier safety cap. Raw Parquet, checkpoints, generated audio, and vector artifacts are excluded from the repository.
 
 Start the full React and Worker development environment:
 
@@ -152,4 +152,3 @@ CI uses provider mocks and never calls paid or credit-backed APIs. Live corpus i
 - Raw MSMARCO-XI content is never redistributed in this repository.
 
 The code is licensed under MIT. MSMARCO-XI remains subject to the dataset authors' and original MS MARCO terms; see the [dataset card](https://huggingface.co/datasets/ai4bharat/MSMARCO-XI) before using or redistributing its content.
-

@@ -1,22 +1,20 @@
-export interface Env {
-  SARVAM_API_KEY?: string;
-  GROQ_API_KEY?: string;
-  QDRANT_URL?: string;
-  QDRANT_API_KEY?: string;
-  BENCHMARK_TOKEN?: string;
-  QDRANT_COLLECTION_ALIAS: string;
-  CORPUS_VERSION: string;
-  VOICE_DAILY_LIMIT: string;
-  RETRIEVAL_MIN_SCORE: string;
-  QUOTA: DurableObjectNamespace;
-  VOICE_RATE_LIMITER: RateLimit;
-  QUERY_RATE_LIMITER: RateLimit;
-  ASSETS: Fetcher;
-}
+export type Env = Cloudflare.Env;
+export type PipelineEnv = Pick<
+  Env,
+  | "SARVAM_API_KEY"
+  | "GROQ_API_KEY"
+  | "QDRANT_URL"
+  | "QDRANT_API_KEY"
+  | "QDRANT_COLLECTION_ALIAS"
+  | "CORPUS_VERSION"
+  | "RETRIEVAL_MIN_SCORE"
+>;
 
-export function requireSecret(env: Env, key: keyof Env): string {
+type SecretKey = "SARVAM_API_KEY" | "GROQ_API_KEY" | "QDRANT_URL" | "QDRANT_API_KEY" | "BENCHMARK_TOKEN";
+
+export function requireSecret<Key extends SecretKey>(env: Pick<Env, Key>, key: Key): string {
   const value = env[key];
-  if (typeof value !== "string" || value.trim() === "") {
+  if (value.trim() === "") {
     throw new Error(`Missing required server configuration: ${key}.`);
   }
   return value;

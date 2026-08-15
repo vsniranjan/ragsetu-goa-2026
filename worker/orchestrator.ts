@@ -9,7 +9,7 @@ import type {
 } from "../shared/contracts";
 import { validateGrounding } from "../shared/grounding";
 import { AppError } from "./errors";
-import type { Env } from "./env";
+import type { PipelineEnv } from "./env";
 import { classifySafety, generateAnswer } from "./providers/groq";
 import { retrieveEvidence } from "./providers/qdrant";
 import { translateToEnglish } from "./providers/sarvam";
@@ -50,6 +50,7 @@ const messages: Record<Language, { unsafe: string; noContext: string; grounding:
 
 export interface RunOptions {
   requestId?: string;
+  startedAt?: number;
   normalizedQuery?: string;
   emit?: EventSink;
   tools?: Partial<PipelineTools>;
@@ -58,12 +59,12 @@ export interface RunOptions {
 
 export async function runPipeline(
   input: QueryInput,
-  env: Env,
+  env: PipelineEnv,
   options: RunOptions = {},
 ): Promise<AnswerEnvelope> {
   const requestId = options.requestId ?? crypto.randomUUID();
   const tools = { ...defaultTools, ...options.tools };
-  const started = performance.now();
+  const started = options.startedAt ?? performance.now();
   const timings: StageTiming[] = [...(options.initialTimings ?? [])];
   const emit = (event: PipelineEventPayload) => {
     options.emit?.({ ...event, requestId, atMs: performance.now() - started } as PipelineEvent);

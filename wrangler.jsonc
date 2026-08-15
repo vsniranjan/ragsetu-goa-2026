@@ -3,6 +3,7 @@
   "name": "ragsetu-goa-2026",
   "main": "./worker/index.ts",
   "compatibility_date": "2026-08-15",
+  "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
@@ -10,9 +11,18 @@
   },
   "vars": {
     "QDRANT_COLLECTION_ALIAS": "msmarco_xi_current",
-    "CORPUS_VERSION": "msmarco-xi-validation-v1",
+    "CORPUS_VERSION": "msmarco-xi-validation-hash15k-v1",
     "VOICE_DAILY_LIMIT": "50",
-    "RETRIEVAL_MIN_SCORE": "0.2"
+    "RETRIEVAL_MIN_SCORE": "0.5"
+  },
+  "secrets": {
+    "required": [
+      "SARVAM_API_KEY",
+      "GROQ_API_KEY",
+      "QDRANT_URL",
+      "QDRANT_API_KEY",
+      "BENCHMARK_TOKEN"
+    ]
   },
   "durable_objects": {
     "bindings": [
@@ -34,5 +44,9 @@
       "simple": { "limit": 10, "period": 60 }
     }
   ],
-  "observability": { "enabled": true }
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+  }
 }

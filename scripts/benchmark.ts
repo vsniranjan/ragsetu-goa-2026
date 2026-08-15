@@ -13,7 +13,8 @@ import {
   type StageName,
 } from "../shared/contracts";
 import { summarizeLatency } from "../shared/latency";
-import { readBenchmarkCandidates, type BenchmarkCandidate } from "./lib/corpus";
+import { reciprocalRankFusion } from "../shared/rrf";
+import { corpusParentId, readBenchmarkCandidates, type BenchmarkCandidate } from "./lib/corpus";
 import { loadLocalConfiguration, requiredEnvironment } from "./lib/config";
 
 interface Fixture {
@@ -47,7 +48,11 @@ const benchmarkToken = requiredEnvironment("BENCHMARK_TOKEN");
 const qdrantUrl = requiredEnvironment("QDRANT_URL");
 const qdrantApiKey = requiredEnvironment("QDRANT_API_KEY");
 const collection = process.env.QDRANT_COLLECTION_ALIAS?.trim() || "msmarco_xi_current";
-const corpusVersion = process.env.CORPUS_VERSION?.trim() || "msmarco-xi-validation-v1";
+const corpusVersion = process.env.CORPUS_VERSION?.trim() || "msmarco-xi-validation-hash15k-v1";
+const retrievalMinimumScore = Number.parseFloat(process.env.RETRIEVAL_MIN_SCORE?.trim() || "0.5");
+if (!Number.isFinite(retrievalMinimumScore) || retrievalMinimumScore < -1 || retrievalMinimumScore > 1) {
+  throw new Error("RETRIEVAL_MIN_SCORE must be a finite cosine-similarity score between -1 and 1.");
+}
 
 function question(candidate: BenchmarkCandidate, language: Language): string {
   if (language === "hi-IN") return candidate.hindiQuery;
@@ -186,17 +191,20 @@ async function retrievalQuality(candidates: BenchmarkCandidate[]): Promise<{ rec
   let recalled = 0;
   let reciprocalRank = 0;
   for (const candidate of candidates) {
-    const results = await client.query(collection, {
-      prefetch: [
-        { query: { text: candidate.englishQuery, model: "sentence-transformers/all-minilm-l6-v2" }, using: "dense_vector", limit: 24 },
-        { query: { text: candidate.englishQuery, model: "qdrant/bm25" }, using: "bm25_sparse_vector", limit: 24 },
+    const [dense, sparse] = await client.queryBatch(collection, {
+      searches: [
+        { query: { text: candidate.englishQuery, model: "sentence-transformers/all-minilm-l6-v2" }, using: "dense_vector", score_threshold: retrievalMinimumScore, limit: 24, with_payload: ["parent_id"] },
+        { query: { text: candidate.englishQuery, model: "qdrant/bm25" }, using: "bm25_sparse_vector", limit: 24, with_payload: ["parent_id"] },
       ],
-      query: { fusion: "rrf" },
-      limit: 10,
-      with_payload: ["parent_id"],
     });
-    const relevant = new Set(candidate.selectedPassageIndexes.map((index) => `${candidate.queryId}:${index}`));
-    const rank = results.points.findIndex((point) => relevant.has(String(point.payload?.parent_id))) + 1;
+    if (dense.points.length === 0) continue;
+    const results = reciprocalRankFusion(
+      [dense.points, sparse.points].map((ranking) =>
+        ranking.map((point) => ({ key: String(point.id), value: point })),
+      ),
+    ).slice(0, 10);
+    const relevant = new Set(candidate.selectedPassageIndexes.map((index) => corpusParentId(candidate, index)));
+    const rank = results.findIndex((result) => relevant.has(String(result.value.payload?.parent_id))) + 1;
     if (rank > 0 && rank <= 5) recalled += 1;
     if (rank > 0) reciprocalRank += 1 / rank;
   }
@@ -288,7 +296,7 @@ const summary: BenchmarkSummary = benchmarkSummarySchema.parse({
     baseUrl,
     region,
     providers: {
-      stt: "Sarvam Saaras v4",
+      stt: "Sarvam Saaras v3",
       retrieval: "Qdrant MiniLM + BM25 RRF",
       generation: "Groq GPT-OSS 20B",
     },
@@ -312,4 +320,3 @@ await writeFile(
   "utf8",
 );
 console.log(json);
-

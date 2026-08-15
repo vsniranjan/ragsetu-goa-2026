@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { AnswerClaim, Citation, Language } from "../../shared/contracts";
 import { AppError } from "../errors";
-import type { Env } from "../env";
+import type { PipelineEnv } from "../env";
 import { requireSecret } from "../env";
 import { isTransientProviderError, withRetry } from "../retry";
 
@@ -39,7 +39,7 @@ const generationSchema = z
   .strict();
 
 async function chat(
-  env: Env,
+  env: PipelineEnv,
   payload: Record<string, unknown>,
   timeoutMs: number,
 ): Promise<string> {
@@ -66,7 +66,7 @@ export interface SafetyDecision {
   reason: string | null;
 }
 
-export async function classifySafety(query: string, env: Env): Promise<SafetyDecision> {
+export async function classifySafety(query: string, env: PipelineEnv): Promise<SafetyDecision> {
   try {
     const content = await chat(
       env,
@@ -123,7 +123,7 @@ export async function generateAnswer(
   query: string,
   language: Language,
   citations: Citation[],
-  env: Env,
+  env: PipelineEnv,
 ): Promise<GenerationResult> {
   const citationIds = citations.map((citation) => citation.id);
   const sources = citations
@@ -197,4 +197,3 @@ export async function generateAnswer(
     });
   }
 }
-
