@@ -97,7 +97,7 @@ app.get("/api/benchmarks/latest", async (context) => {
     if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
       return context.json({ status: "not-measured", message: "No verified benchmark artifact has been published yet." }, 404);
     }
-    return response;
+    return new Response(response.body, response);
   } catch (error) {
     console.warn(JSON.stringify({ event: "benchmark.asset_unavailable", error: error instanceof Error ? error.message : String(error) }));
     return context.json({ status: "not-measured", message: "No verified benchmark artifact has been published yet." }, 404);
