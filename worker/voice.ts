@@ -86,6 +86,8 @@ export async function createVoiceSession(
     pipelineStarted = true;
     clearFlushTimers();
     const validatedTranscript = assertVoiceTranscript(transcript);
+    provider?.close(1000, "transcription complete");
+    provider = null;
     await runPipeline(
       { query: validatedTranscript, language },
       env,
@@ -106,7 +108,6 @@ export async function createVoiceSession(
       },
     );
     server.close(1000, "complete");
-    provider?.close(1000, "complete");
   };
 
   server.addEventListener("message", (event) => {
