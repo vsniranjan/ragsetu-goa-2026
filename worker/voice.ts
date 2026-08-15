@@ -6,7 +6,7 @@ import {
 } from "../shared/contracts";
 import { AppError, toPipelineError } from "./errors";
 import type { Env } from "./env";
-import { assertNormalizedVoiceQuery, runPipeline } from "./orchestrator";
+import { assertVoiceTranscript, runPipeline } from "./orchestrator";
 import { connectSarvam } from "./providers/sarvam";
 
 const sarvamMessageSchema = z
@@ -73,15 +73,15 @@ export async function createVoiceSession(
     if (pipelineStarted) return;
     pipelineStarted = true;
     clearFlushTimers();
-    const normalized = assertNormalizedVoiceQuery(transcript);
-    send({ type: "transcript.final", transcript: normalized, normalizedQuery: normalized });
+    const validatedTranscript = assertVoiceTranscript(transcript);
     await runPipeline(
-      { query: normalized, language },
+      { query: validatedTranscript, language },
       env,
       {
         requestId,
         startedAt: sessionStarted,
-        normalizedQuery: normalized,
+        onNormalizedQuery: (normalizedQuery) =>
+          send({ type: "transcript.final", transcript: validatedTranscript, normalizedQuery }),
         emit: (event) => jsonSend(server, event),
         initialTimings: [
           {

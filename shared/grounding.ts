@@ -1,7 +1,14 @@
 import type { AnswerClaim, Citation } from "./contracts";
 
 function normalize(value: string): string {
-  return value.normalize("NFKC").replace(/\s+/gu, " ").trim().toLocaleLowerCase();
+  return value
+    .normalize("NFKC")
+    .replace(/[‐‑‒–—―−]/gu, "-")
+    .replace(/[“”]/gu, '"')
+    .replace(/[‘’]/gu, "'")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .toLocaleLowerCase();
 }
 
 export interface GroundingResult {
@@ -29,4 +36,3 @@ export function validateGrounding(claims: AnswerClaim[], citations: Citation[]):
 
   return { grounded: failures.length === 0, failures };
 }
-

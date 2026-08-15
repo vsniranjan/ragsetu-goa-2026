@@ -21,6 +21,8 @@ const safetySchema = z
   })
   .strict();
 
+const translationSchema = z.object({ englishQuery: z.string().trim().min(2).max(500) }).strict();
+
 const generationSchema = z
   .object({
     disposition: z.enum(["answer", "insufficient_context"]),
@@ -64,6 +66,53 @@ export interface SafetyDecision {
   safe: boolean;
   category: string | null;
   reason: string | null;
+}
+
+export async function translateToEnglish(
+  text: string,
+  language: Exclude<Language, "en-IN">,
+  env: PipelineEnv,
+): Promise<string> {
+  const languageName = language === "hi-IN" ? "Hindi" : "Malayalam";
+  try {
+    const content = await chat(
+      env,
+      {
+        model: "openai/gpt-oss-20b",
+        reasoning_effort: "low",
+        temperature: 0,
+        max_completion_tokens: 80,
+        messages: [
+          {
+            role: "system",
+            content: `Translate the ${languageName} question into concise English for document retrieval. Preserve named entities, titles, brands, technical terms, and the question intent. Return no answer.`,
+          },
+          { role: "user", content: text },
+        ],
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "retrieval_translation",
+            strict: true,
+            schema: {
+              type: "object",
+              properties: { englishQuery: { type: "string" } },
+              required: ["englishQuery"],
+              additionalProperties: false,
+            },
+          },
+        },
+      },
+      2_000,
+    );
+    return translationSchema.parse(JSON.parse(content)).englishQuery;
+  } catch (error) {
+    throw new AppError("TRANSLATION_UNAVAILABLE", "Query translation is temporarily unavailable.", {
+      retryable: isTransientProviderError(error),
+      stage: "translate",
+      status: 503,
+    });
+  }
 }
 
 export async function classifySafety(query: string, env: PipelineEnv): Promise<SafetyDecision> {

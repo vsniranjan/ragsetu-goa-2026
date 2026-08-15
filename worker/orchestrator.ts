@@ -10,9 +10,8 @@ import type {
 import { validateGrounding } from "../shared/grounding";
 import { AppError } from "./errors";
 import type { PipelineEnv } from "./env";
-import { classifySafety, generateAnswer } from "./providers/groq";
+import { classifySafety, generateAnswer, translateToEnglish } from "./providers/groq";
 import { retrieveEvidence } from "./providers/qdrant";
-import { translateToEnglish } from "./providers/sarvam";
 
 export interface PipelineTools {
   translate: typeof translateToEnglish;
@@ -53,6 +52,7 @@ export interface RunOptions {
   startedAt?: number;
   normalizedQuery?: string;
   emit?: EventSink;
+  onNormalizedQuery?: (normalizedQuery: string) => void;
   tools?: Partial<PipelineTools>;
   initialTimings?: StageTiming[];
 }
@@ -97,6 +97,7 @@ export async function runPipeline(
     const sourceLanguage = input.language;
     normalizedQuery = await stage("translate", () => tools.translate(input.query, sourceLanguage, env));
   }
+  options.onNormalizedQuery?.(normalizedQuery);
 
   const [safety, citations] = await Promise.all([
     stage("safety", () => tools.safety(normalizedQuery, env)),
@@ -164,7 +165,7 @@ export async function runPipeline(
   }
 }
 
-export function assertNormalizedVoiceQuery(query: string): string {
+export function assertVoiceTranscript(query: string): string {
   const normalized = query.trim();
   if (normalized.length < 2) {
     throw new AppError("BAD_INPUT", "No intelligible speech was detected.", {

@@ -2,12 +2,12 @@
 
 RAGSetu is an evidence-first voice RAG system for English, Hindi, and Malayalam. It was built for HH Goa 2026 Task 2 using [MSMARCO-XI](https://huggingface.co/datasets/ai4bharat/MSMARCO-XI).
 
-Users speak or type a question. Sarvam converts it to an English retrieval query, Qdrant performs dense and BM25 retrieval, and Groq generates a localized answer. Every generated claim must cite a retrieved passage and contain an exact quotation that the deterministic grounding check can verify.
+Users speak or type a question. Sarvam transcribes speech, Groq normalizes Hindi and Malayalam questions into English retrieval queries, Qdrant performs dense and BM25 retrieval, and Groq generates a localized answer. Every generated claim must cite a retrieved passage and contain an exact quotation that the deterministic grounding check can verify.
 
 ## What is implemented
 
 - Streaming 16 kHz browser audio over a private WebSocket.
-- Sarvam Saaras v3 speech recognition for English and speech translation for Hindi and Malayalam.
+- Sarvam Saaras v3 native speech recognition for English, Hindi, and Malayalam.
 - Adaptive passage, sentence-window, and token-overflow chunking.
 - Qdrant MiniLM dense retrieval plus BM25 with Reciprocal Rank Fusion.
 - A typed orchestration harness with validation, deadlines, retries, cancellation, and stage telemetry.
@@ -24,7 +24,7 @@ No benchmark values are included until the live harness has actually run.
 flowchart LR
   A[Browser microphone] -->|PCM16 WebSocket| B[Cloudflare Worker]
   B --> C[Sarvam Saaras v3]
-  C --> D[English retrieval query]
+  C --> D[Groq English retrieval normalization]
   D --> E[Safety tool]
   D --> F[Qdrant dense + BM25]
   E --> G[Typed orchestrator]

@@ -30,5 +30,16 @@ describe("validateGrounding", () => {
     ];
     expect(validateGrounding(claims, [citation]).grounded).toBe(false);
   });
-});
 
+  it("accepts an exact quote with equivalent Unicode typography", () => {
+    const typographicCitation = { ...citation, text: "Renewed for a 13-episode season on December 15, 2015." };
+    const claims: AnswerClaim[] = [
+      {
+        text: "The season was renewed.",
+        citationIds: ["S1"],
+        evidenceQuote: "13‑episode season on December 15, 2015",
+      },
+    ];
+    expect(validateGrounding(claims, [typographicCitation])).toEqual({ grounded: true, failures: [] });
+  });
+});
