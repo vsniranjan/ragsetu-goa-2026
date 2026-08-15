@@ -4,6 +4,14 @@ export interface RetryOptions {
   shouldRetry: (error: unknown) => boolean;
 }
 
+function retryDelayMs(error: unknown): number {
+  if (error instanceof Error && "retryAfterMs" in error) {
+    const requested = Number(error.retryAfterMs);
+    if (Number.isFinite(requested) && requested >= 0) return Math.min(requested, 3_000);
+  }
+  return 60 + Math.floor(Math.random() * 90);
+}
+
 export async function withTimeout<T>(
   operation: (signal: AbortSignal) => Promise<T>,
   timeoutMs: number,
@@ -28,7 +36,7 @@ export async function withRetry<T>(
     } catch (error) {
       lastError = error;
       if (attempt === options.attempts || !options.shouldRetry(error)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 60 + Math.floor(Math.random() * 90)));
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs(error)));
     }
   }
   throw lastError;
@@ -37,6 +45,5 @@ export async function withRetry<T>(
 export function isTransientProviderError(error: unknown): boolean {
   if (error instanceof DOMException && error.name === "AbortError") return true;
   if (!(error instanceof Error)) return false;
-  return /network|fetch|timeout|HTTP 5\d\d/u.test(error.message);
+  return /network|fetch|timeout|HTTP (?:429|5\d\d)/u.test(error.message);
 }
-

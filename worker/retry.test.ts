@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { withRetry } from "./retry";
+import { isTransientProviderError, withRetry } from "./retry";
 
 describe("withRetry", () => {
   it("retries one transient failure and then returns", async () => {
@@ -22,5 +22,8 @@ describe("withRetry", () => {
     ).rejects.toThrow("bad request");
     expect(operation).toHaveBeenCalledTimes(1);
   });
-});
 
+  it("treats provider throttling as transient", () => {
+    expect(isTransientProviderError(new Error("Groq HTTP 429"))).toBe(true);
+  });
+});

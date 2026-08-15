@@ -36,6 +36,7 @@ interface Measurement {
 }
 
 const languages: Language[] = ["en-IN", "hi-IN", "ml-IN"];
+const minimumFixtureIntervalMs = 8_000;
 const audioDirectory = resolve(".bench/audio");
 const resultsDirectory = resolve("benchmarks/runs");
 const publicBenchmarkDirectory = resolve("public/benchmarks");
@@ -180,6 +181,15 @@ async function runVoiceFixture(fixture: Fixture): Promise<Measurement> {
   });
 }
 
+async function runPacedVoiceFixture(fixture: Fixture): Promise<Measurement> {
+  const startedAt = performance.now();
+  try {
+    return await runVoiceFixture(fixture);
+  } finally {
+    await wait(Math.max(0, minimumFixtureIntervalMs - (performance.now() - startedAt)));
+  }
+}
+
 function stageValues(measurements: Measurement[], stage: StageName): number[] {
   return measurements.flatMap((measurement) => {
     const value = measurement.stages[stage];
@@ -236,7 +246,7 @@ for (const [index, fixture] of fixtures.entries()) {
 
 console.log("Running three excluded warm-ups...");
 for (const language of languages) {
-  const warmup = await runVoiceFixture(fixtures.find((fixture) => fixture.language === language)!);
+  const warmup = await runPacedVoiceFixture(fixtures.find((fixture) => fixture.language === language)!);
   if (!warmup.success) {
     throw new Error(`Warm-up failed for ${language}: ${warmup.code ?? "UNKNOWN_FAILURE"}.`);
   }
@@ -246,7 +256,7 @@ const measurements: Measurement[] = [];
 for (const [index, fixture] of fixtures.entries()) {
   console.log(`Measuring ${index + 1}/${fixtures.length}: ${fixture.candidate.queryId}/${fixture.language}`);
   try {
-    const measurement = await runVoiceFixture(fixture);
+    const measurement = await runPacedVoiceFixture(fixture);
     measurements.push(measurement);
     if (!measurement.success) console.warn(`Measurement failed: ${measurement.queryId}/${measurement.language}: ${measurement.code ?? "UNKNOWN_FAILURE"}`);
   } catch (error) {
