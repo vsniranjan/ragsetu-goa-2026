@@ -36,7 +36,7 @@ interface Measurement {
 }
 
 const languages: Language[] = ["en-IN", "hi-IN", "ml-IN"];
-const minimumFixtureIntervalMs = 8_000;
+const minimumFixtureIntervalMs = 12_000;
 const audioDirectory = resolve(".bench/audio");
 const resultsDirectory = resolve("benchmarks/runs");
 const publicBenchmarkDirectory = resolve("public/benchmarks");
