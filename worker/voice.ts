@@ -64,6 +64,7 @@ export async function createVoiceSession(
   let pipelineStarted = false;
   let providerFailure: AppError | null = null;
   let failed = false;
+  let inboundQueue = Promise.resolve();
   let flushFallback: ReturnType<typeof setTimeout> | undefined;
   let flushTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -115,7 +116,8 @@ export async function createVoiceSession(
   };
 
   server.addEventListener("message", (event) => {
-    void (async () => {
+    inboundQueue = inboundQueue.then(async () => {
+      if (failed) return;
       if (typeof event.data === "string") {
         const control = voiceControlSchema.parse(JSON.parse(event.data));
         if (control.type === "start") {
@@ -177,7 +179,7 @@ export async function createVoiceSession(
           audio: { data: encodeBase64(audioFrame), sample_rate: "16000", encoding: "audio/wav" },
         }),
       );
-    })().catch(fail);
+    }).catch(fail);
   });
 
   server.addEventListener("close", () => {
