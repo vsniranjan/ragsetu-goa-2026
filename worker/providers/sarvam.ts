@@ -1,73 +1,48 @@
+import { z } from "zod";
 import type { Language } from "../../shared/contracts";
 import { AppError } from "../errors";
 import type { PipelineEnv } from "../env";
 import { requireSecret } from "../env";
+import { isTransientProviderError, withRetry } from "../retry";
 
-const OPEN_TIMEOUT_MS = 3_000;
+const sarvamResponseSchema = z
+  .object({ transcript: z.string().trim().min(1) })
+  .passthrough();
 
-async function waitForOpen(socket: WebSocket): Promise<void> {
-  if (socket.readyState === WebSocket.OPEN) return;
-  if (socket.readyState !== WebSocket.CONNECTING) {
-    throw new AppError("STT_UNAVAILABLE", "Sarvam closed the speech connection before it became ready.", {
-      retryable: true,
-      stage: "stt",
-      status: 503,
-    });
-  }
-
-  await new Promise<void>((resolve, reject) => {
-    const cleanup = () => {
-      clearTimeout(timeout);
-      socket.removeEventListener("open", handleOpen);
-      socket.removeEventListener("close", handleClose);
-      socket.removeEventListener("error", handleError);
-    };
-    const fail = (message: string) => {
-      cleanup();
-      reject(new AppError("STT_UNAVAILABLE", message, { retryable: true, stage: "stt", status: 503 }));
-    };
-    const handleOpen = () => {
-      cleanup();
-      resolve();
-    };
-    const handleClose = () => fail("Sarvam closed the speech connection before it became ready.");
-    const handleError = () => fail("Sarvam failed while opening the speech connection.");
-    const timeout = setTimeout(
-      () => fail("Sarvam speech connection timed out while opening."),
-      OPEN_TIMEOUT_MS,
-    );
-
-    socket.addEventListener("open", handleOpen);
-    socket.addEventListener("close", handleClose);
-    socket.addEventListener("error", handleError);
-  });
-}
-
-export async function connectSarvam(
+export async function transcribeSarvam(
+  audio: Uint8Array,
   language: Language,
   env: PipelineEnv,
-): Promise<WebSocket> {
+): Promise<string> {
   const apiKey = requireSecret(env, "SARVAM_API_KEY");
-  const url = new URL("https://api.sarvam.ai/speech-to-text/ws");
-  url.searchParams.set("language-code", language);
-  url.searchParams.set("model", "saaras:v3");
-  url.searchParams.set("mode", "transcribe");
-  url.searchParams.set("sample_rate", "16000");
-  url.searchParams.set("input_audio_codec", "pcm_s16le");
-  url.searchParams.set("flush_signal", "true");
 
-  const response = await fetch(url, {
-    headers: { Upgrade: "websocket", "Api-Subscription-Key": apiKey },
-    signal: AbortSignal.timeout(3_000),
-  });
-  if (response.status !== 101 || !response.webSocket) {
-    throw new AppError("STT_UNAVAILABLE", `Sarvam speech connection failed with HTTP ${response.status}.`, {
-      retryable: response.status >= 500,
+  try {
+    return await withRetry(
+      async (signal) => {
+        const form = new FormData();
+        const audioCopy = audio.slice().buffer as ArrayBuffer;
+        form.set("file", new Blob([audioCopy], { type: "application/octet-stream" }), "question.pcm");
+        form.set("model", "saaras:v3");
+        form.set("mode", "transcribe");
+        form.set("language_code", language);
+        form.set("input_audio_codec", "pcm_s16le");
+
+        const response = await fetch("https://api.sarvam.ai/speech-to-text", {
+          method: "POST",
+          headers: { "api-subscription-key": apiKey },
+          body: form,
+          signal,
+        });
+        if (!response.ok) throw new Error(`Sarvam HTTP ${response.status}`);
+        return sarvamResponseSchema.parse(await response.json()).transcript;
+      },
+      { attempts: 2, timeoutMs: 8_000, shouldRetry: isTransientProviderError },
+    );
+  } catch (error) {
+    throw new AppError("STT_UNAVAILABLE", "Speech transcription is temporarily unavailable.", {
+      retryable: isTransientProviderError(error),
       stage: "stt",
       status: 503,
     });
   }
-  response.webSocket.accept();
-  await waitForOpen(response.webSocket);
-  return response.webSocket;
 }
