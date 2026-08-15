@@ -2,6 +2,8 @@
 
 RAGSetu is an evidence-first voice RAG system for English, Hindi, and Malayalam. It was built for HH Goa 2026 Task 2 using [MSMARCO-XI](https://huggingface.co/datasets/ai4bharat/MSMARCO-XI).
 
+**[Open the live app](https://ragsetu-goa-2026.ragsetu-goa-2026.workers.dev)** · **[View the live benchmark JSON](https://ragsetu-goa-2026.ragsetu-goa-2026.workers.dev/api/benchmarks/latest)**
+
 Users speak or type a question. Sarvam transcribes speech, Groq normalizes Hindi and Malayalam questions into English retrieval queries, Qdrant performs dense and BM25 retrieval, and Groq generates a localized answer. Every generated claim must cite a retrieved passage and contain an exact quotation that the deterministic grounding check can verify.
 
 ## What is implemented
