@@ -62,6 +62,8 @@ export async function createVoiceSession(
   let committed = false;
   let latestTranscript = "";
   let pipelineStarted = false;
+  let providerFailure: AppError | null = null;
+  let failed = false;
   let flushFallback: ReturnType<typeof setTimeout> | undefined;
   let flushTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -75,6 +77,8 @@ export async function createVoiceSession(
   const send = (event: PipelineEventPayload) =>
     jsonSend(server, { ...event, requestId, atMs: performance.now() - sessionStarted });
   const fail = (error: unknown) => {
+    if (failed) return;
+    failed = true;
     clearFlushTimers();
     send({ type: "pipeline.error", error: toPipelineError(error, requestId) });
     server.close(1011, "pipeline error");
@@ -131,6 +135,16 @@ export async function createVoiceSession(
             }
           });
           provider.addEventListener("error", () => fail(new AppError("STT_UNAVAILABLE", "The speech provider connection failed.", { stage: "stt", retryable: true, status: 503 })));
+          provider.addEventListener("close", (providerEvent) => {
+            if (pipelineStarted) return;
+            const detail = providerEvent.reason.trim() || "no reason provided";
+            providerFailure = new AppError(
+              "STT_UNAVAILABLE",
+              `Sarvam closed the speech connection (${providerEvent.code}: ${detail}).`,
+              { stage: "stt", retryable: true, status: 503 },
+            );
+            fail(providerFailure);
+          });
           send({ type: "session.ready" });
           return;
         }
@@ -152,7 +166,9 @@ export async function createVoiceSession(
         return;
       }
 
-      if (!provider || provider.readyState !== WebSocket.OPEN) throw new AppError("STT_UNAVAILABLE", "The speech provider is not ready.", { stage: "stt", status: 503 });
+      if (!provider || provider.readyState !== WebSocket.OPEN) {
+        throw providerFailure ?? new AppError("STT_UNAVAILABLE", "The speech provider is not ready.", { stage: "stt", status: 503 });
+      }
       const audioFrame = await toAudioArrayBuffer(event.data);
       audioBytes += audioFrame.byteLength;
       if (audioBytes > MAX_AUDIO_BYTES) throw new AppError("AUDIO_TOO_LONG", "Recording exceeded the 12 second limit.", { stage: "stt", status: 413 });
