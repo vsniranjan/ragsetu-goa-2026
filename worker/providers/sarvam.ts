@@ -3,6 +3,46 @@ import { AppError } from "../errors";
 import type { PipelineEnv } from "../env";
 import { requireSecret } from "../env";
 
+const OPEN_TIMEOUT_MS = 3_000;
+
+async function waitForOpen(socket: WebSocket): Promise<void> {
+  if (socket.readyState === WebSocket.OPEN) return;
+  if (socket.readyState !== WebSocket.CONNECTING) {
+    throw new AppError("STT_UNAVAILABLE", "Sarvam closed the speech connection before it became ready.", {
+      retryable: true,
+      stage: "stt",
+      status: 503,
+    });
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(timeout);
+      socket.removeEventListener("open", handleOpen);
+      socket.removeEventListener("close", handleClose);
+      socket.removeEventListener("error", handleError);
+    };
+    const fail = (message: string) => {
+      cleanup();
+      reject(new AppError("STT_UNAVAILABLE", message, { retryable: true, stage: "stt", status: 503 }));
+    };
+    const handleOpen = () => {
+      cleanup();
+      resolve();
+    };
+    const handleClose = () => fail("Sarvam closed the speech connection before it became ready.");
+    const handleError = () => fail("Sarvam failed while opening the speech connection.");
+    const timeout = setTimeout(
+      () => fail("Sarvam speech connection timed out while opening."),
+      OPEN_TIMEOUT_MS,
+    );
+
+    socket.addEventListener("open", handleOpen);
+    socket.addEventListener("close", handleClose);
+    socket.addEventListener("error", handleError);
+  });
+}
+
 export async function connectSarvam(
   language: Language,
   env: PipelineEnv,
@@ -28,5 +68,6 @@ export async function connectSarvam(
     });
   }
   response.webSocket.accept();
+  await waitForOpen(response.webSocket);
   return response.webSocket;
 }
