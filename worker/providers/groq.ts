@@ -192,7 +192,7 @@ export async function generateAnswer(
       {
         model: "openai/gpt-oss-20b",
         reasoning_effort: "low",
-        temperature: 0.1,
+        temperature: 0,
         max_completion_tokens: 280,
         messages: [
           {
