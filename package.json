@@ -56,7 +56,7 @@
     "typescript-eslint": "^8.67.0",
     "vite": "^8.2.1",
     "vitest": "^4.1.10",
-    "wrangler": "^4.123.0",
+    "wrangler": "^4.124.0",
     "ws": "^8.21.3"
   },
   "allowScripts": {
